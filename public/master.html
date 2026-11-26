@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+  <title>DC Monitor - Panel Master</title>
+  <link rel="icon" type="image/png" href="/favicon.png"/>
+  <style>
+    @font-face {
+      font-family: 'Aptos Narrow';
+      src: url('/fonts/AptosNarrow.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'Aptos Narrow';
+      src: url('/fonts/AptosNarrow-Bold.ttf') format('truetype');
+      font-weight: bold;
+      font-style: normal;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Aptos Narrow', 'Aptos', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    }
+    body {
+      background-color: #0F172A;
+      color: #F8FAFC;
+      font-size: 13.5px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background-color: #1E293B;
+      border-bottom: 1px solid #334155;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+    .header-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: #FFFFFF;
+      letter-spacing: 0.5px;
+    }
+    .header-sub {
+      font-size: 11.5px;
+      color: #38BDF8;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-logout {
+      background-color: #334155;
+      color: #CBD5E1;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    .btn-logout:hover {
+      background-color: #475569;
+    }
+    main {
+      flex: 1;
+      padding: 20px;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    /* Login Modal */
+    .pin-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.95);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .pin-box {
+      background-color: #1E293B;
+      border: 1.5px solid #38BDF8;
+      border-radius: 16px;
+      padding: 28px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    .pin-box h2 {
+      font-size: 18px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 8px;
+    }
+    .pin-box p {
+      font-size: 12.5px;
+      color: #94A3B8;
+      margin-bottom: 20px;
+    }
+    .pin-input {
+      width: 100%;
+      background-color: #0F172A;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+      color: #FFFFFF;
+      font-size: 18px;
+      text-align: center;
+      letter-spacing: 4px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    .pin-input:focus {
+      border-color: #38BDF8;
+    }
+    .btn-primary {
+      width: 100%;
+      background-color: #0284C7;
+      color: #FFFFFF;
+      border: none;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover {
+      background-color: #0369A1;
+    }
+    .pin-error {
+      color: #EF4444;
+      font-size: 12px;
+      margin-top: 10px;
+      display: none;
+    }
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background-color: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+    }
+    .stat-card.green { border-color: #10B981; }
+    .stat-card.amber { border-color: #F59E0B; }
+    .stat-card.orange { border-color: #EA580C; }
+    .stat-card.red { border-color: #EF4444; }
+    .stat-title {
+      font-size: 11.5px;
+      color: #94A3B8;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-size: 24px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .stat-card.green .stat-value { color: #10B981; }
+    .stat-card.amber .stat-value { color: #F59E0B; }
+    .stat-card.orange .stat-value { color: #FB923C; }
+    .stat-card.red .stat-value { color: #EF4444; }
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      background-color: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      min-width: 260px;
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: #38BDF8;
+    }
+    .btn-action {
+      background-color: #0284C7;
+      color: #FFFFFF;
+      border: none;
+      padding: 9px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-action:hover {
+      background-color: #0369A1;
+    }
+    /* Table */
+    .table-card {
+      background-color: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    th {
+      background-color: #0F172A;
+      color: #94A3B8;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 12px 16px;
+      border-bottom: 1px solid #334155;
+      text-transform: uppercase;
+    }
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid #334155;
+      vertical-align: middle;
+      font-size: 13.5px;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tr:hover td {
+      background-color: rgba(51, 65, 85, 0.4);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .badge-code {
+      background-color: rgba(56, 189, 248, 0.15);
+      color: #38BDF8;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+    .badge-green { background-color: rgba(16, 185, 129, 0.18); color: #10B981; border: 1px solid #10B981; }
+    .badge-amber { background-color: rgba(245, 158, 11, 0.18); color: #F59E0B; border: 1px solid #F59E0B; }
+    .badge-orange { background-color: rgba(234, 88, 12, 0.18); color: #FB923C; border: 1px solid #EA580C; }
+    .badge-red { background-color: rgba(239, 68, 68, 0.18); color: #EF4444; border: 1px solid #EF4444; }
+    .badge-gray { background-color: #334155; color: #94A3B8; }
+    .btn-renew {
+      background-color: #10B981;
+      color: #FFFFFF;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn-renew:hover {
+      background-color: #059669;
+      transform: scale(1.02);
+    }
+    .btn-edit {
+      background-color: #334155;
+      color: #CBD5E1;
+      border: none;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+    .btn-edit:hover {
+      background-color: #475569;
+    }
+    /* Modal Edit */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(15, 23, 42, 0.8);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+      padding: 20px;
+    }
+    .modal-content {
+      background-color: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 22px;
+      width: 100%;
+      max-width: 420px;
+    }
+    .modal-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 14px;
+    }
+    .form-group {
+      margin-bottom: 14px;
+    }
+    .form-label {
+      display: block;
+      font-size: 12px;
+      color: #94A3B8;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .form-control {
+      width: 100%;
+      background-color: #0F172A;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      outline: none;
+    }
+    .form-control:focus {
+      border-color: #38BDF8;
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .btn-cancel {
+      background-color: #334155;
+      color: #CBD5E1;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background-color: #10B981;
+      color: #FFFFFF;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 13.5px;
+      display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      z-index: 2000;
+    }
+    @media (max-width: 768px) {
+      .table-card { overflow-x: auto; }
+      table { min-width: 650px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PIN Modal -->
+  <div id="pinOverlay" class="pin-overlay">
+    <div class="pin-box">
+      <h2>ACCESO MASTER</h2>
+      <p>Ingresa tu PIN Maestro para administrar contratos y clientes de DC Monitor</p>
+      <input type="password" id="pinInput" class="pin-input" placeholder="PIN" maxlength="8" autofocus onkeypress="if(event.key==='Enter') verifyPin()"/>
+      <button class="btn-primary" onclick="verifyPin()">Ingresar al Panel</button>
+      <div id="pinError" class="pin-error">PIN incorrecto. Intenta de nuevo.</div>
+    </div>
+  </div>
+
+  <header>
+    <div class="header-brand">
+      <img src="/assets/dc_logo.jpg" alt="DC Monitor" class="header-logo" onerror="this.style.display='none'"/>
+      <div>
+        <div class="header-title">DC MONITOR MASTER</div>
+        <div class="header-sub">Gestión de Contratos y Mensualidades</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-logout" onclick="logoutMaster()">Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Métricas -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-title">Total Empresas</span>
+        <span class="stat-value" id="statTotal">0</span>
+      </div>
+      <div class="stat-card green">
+        <span class="stat-title">Al Día</span>
+        <span class="stat-value" id="statAlDia">0</span>
+      </div>
+      <div class="stat-card amber">
+        <span class="stat-title">Por Vencer (≤ 5 d)</span>
+        <span class="stat-value" id="statPorVencer">0</span>
+      </div>
+      <div class="stat-card orange">
+        <span class="stat-title">En Gracia (1-5 d)</span>
+        <span class="stat-value" id="statGracia">0</span>
+      </div>
+      <div class="stat-card red">
+        <span class="stat-title">Bloqueados Mora</span>
+        <span class="stat-value" id="statBloqueados">0</span>
+      </div>
+    </div>
+
+    <!-- Barra de Búsqueda y Botones -->
+    <div class="toolbar">
+      <input type="text" id="searchInput" class="search-input" placeholder="🔍 Buscar por nombre o código..." oninput="renderTable()"/>
+      <button class="btn-action" onclick="openNewModal()">
+        <span>+</span> Registrar Empresa
+      </button>
+    </div>
+
+    <!-- Tabla de Clientes -->
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Empresa / Código</th>
+            <th>Fecha de Corte</th>
+            <th>Días Restantes</th>
+            <th>Estado</th>
+            <th style="text-align: right;">Acciones de Cobro</th>
+          </tr>
+        </thead>
+        <tbody id="contractsBody">
+          <tr>
+            <td colspan="5" style="text-align: center; color: #94A3B8; padding: 30px;">Cargando empresas...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Modal Editar / Nuevo Contrato -->
+  <div id="editModal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-title" id="modalTitle">Configurar Contrato</div>
+      <div class="form-group">
+        <label class="form-label">Código de Empresa (ID único):</label>
+        <input type="text" id="editRestId" class="form-control" placeholder="Ej: emc" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nombre del Restaurante / Cliente:</label>
+        <input type="text" id="editRestName" class="form-control" placeholder="Ej: El Manicero" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Próxima Fecha de Corte:</label>
+        <input type="date" id="editFechaCorte" class="form-control" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Estado:</label>
+        <select id="editEstado" class="form-control">
+          <option value="activo">Activo (Normal)</option>
+          <option value="bloqueado">Bloqueado Manualmente</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel" onclick="closeEditModal()">Cancelar</button>
+        <button class="btn-action" onclick="saveContractFromModal()">Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Mensaje</div>
+
+  <script>
+    let masterPin = sessionStorage.getItem('dc_master_pin') || '';
+    let allContracts = [];
+
+    // Verificar si ya hay pin guardado en sesión
+    if (masterPin) {
+      document.getElementById('pinOverlay').style.display = 'none';
+      loadContracts();
+    }
+
+    async function verifyPin() {
+      const pin = document.getElementById('pinInput').value.trim();
+      const err = document.getElementById('pinError');
+      err.style.display = 'none';
+
+      if (!pin) return;
+
+      try {
+        const res = await fetch('/api/master/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          masterPin = pin;
+          sessionStorage.setItem('dc_master_pin', pin);
+          document.getElementById('pinOverlay').style.display = 'none';
+          loadContracts();
+        } else {
+          err.style.display = 'block';
+        }
+      } catch (e) {
+        err.innerText = 'Error conectando con el servidor.';
+        err.style.display = 'block';
+      }
+    }
+
+    function logoutMaster() {
+      sessionStorage.removeItem('dc_master_pin');
+      masterPin = '';
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinOverlay').style.display = 'flex';
+    }
+
+    async function loadContracts() {
+      try {
+        const res = await fetch('/api/master/contracts', {
+          headers: { 'x-master-pin': masterPin }
+        });
+        if (res.status === 401) {
+          logoutMaster();
+          return;
+        }
+        allContracts = await res.json();
+        updateStats();
+        renderTable();
+      } catch (e) {
+        console.error('Error cargando contratos:', e);
+      }
+    }
+
+    function updateStats() {
+      document.getElementById('statTotal').innerText = allContracts.length;
+      document.getElementById('statAlDia').innerText = allContracts.filter(c => c.alerta === 'al_dia').length;
+      document.getElementById('statPorVencer').innerText = allContracts.filter(c => c.alerta === 'por_vencer').length;
+      document.getElementById('statGracia').innerText = allContracts.filter(c => c.alerta === 'vencido_gracia').length;
+      document.getElementById('statBloqueados').innerText = allContracts.filter(c => c.bloqueado).length;
+    }
+
+    function renderTable() {
+      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      const tbody = document.getElementById('contractsBody');
+
+      const filtered = allContracts.filter(c => 
+        c.restaurant_name.toLowerCase().includes(query) || 
+        c.restaurant_id.toLowerCase().includes(query)
+      );
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #94A3B8; padding: 25px;">No se encontraron clientes</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(c => {
+        let badgeHtml = '';
+        let diasHtml = '';
+
+        if (c.alerta === 'al_dia') {
+          badgeHtml = `<span class="badge badge-green">🟢 AL DÍA</span>`;
+          diasHtml = `<span style="color: #10B981; font-weight: 700;">Faltan ${c.dias_restantes} días</span>`;
+        } else if (c.alerta === 'por_vencer') {
+          badgeHtml = `<span class="badge badge-amber">🟡 POR VENCER</span>`;
+          diasHtml = `<span style="color: #F59E0B; font-weight: 800;">⚠️ ${c.dias_restantes === 0 ? '¡Vence Hoy!' : `Faltan ${c.dias_restantes} días`}</span>`;
+        } else if (c.alerta === 'vencido_gracia') {
+          badgeHtml = `<span class="badge badge-orange">🟠 EN GRACIA</span>`;
+          diasHtml = `<span style="color: #FB923C; font-weight: 800;">${c.dias_gracia_restantes} días de gracia</span>`;
+        } else if (c.alerta === 'bloqueado_mora') {
+          badgeHtml = `<span class="badge badge-red">🔴 BLOQUEADO MORA</span>`;
+          diasHtml = `<span style="color: #EF4444; font-weight: 800;">Mora > 5 días</span>`;
+        } else {
+          badgeHtml = `<span class="badge badge-gray">⛔ SUSPENDIDO</span>`;
+          diasHtml = `<span style="color: #94A3B8;">Manual</span>`;
+        }
+
+        return `
+          <tr>
+            <td>
+              <strong style="color: #FFFFFF; font-size: 14px;">${c.restaurant_name}</strong>
+              <span class="badge badge-code">${c.restaurant_id.toUpperCase()}</span>
+            </td>
+            <td>
+              <div>${c.fecha_corte_formateada || c.fecha_corte}</div>
+              <small style="color: #64748B;">Corte: ${c.fecha_corte}</small>
+            </td>
+            <td>${diasHtml}</td>
+            <td>${badgeHtml}</td>
+            <td style="text-align: right;">
+              <button class="btn-renew" onclick="renewMonth('${c.restaurant_id}', '${c.restaurant_name}')">
+                ⚡ Renovar 1 Mes
+              </button>
+              <button class="btn-edit" onclick="openEditModal('${c.restaurant_id}')">⚙️</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function renewMonth(id, name) {
+      if (!confirm(`¿Confirmas el pago y renovación por 1 mes para "${name}" (${id.toUpperCase()})?`)) return;
+
+      try {
+        const res = await fetch('/api/master/renew', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-master-pin': masterPin },
+          body: JSON.stringify({ restaurant_id: id, meses: 1 })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast(`¡Empresa ${name} renovada con éxito hasta ${data.nueva_fecha}!`);
+          loadContracts();
+        } else {
+          alert(data.error || 'No se pudo renovar.');
+        }
+      } catch (e) {
+        alert('Error de red al renovar.');
+      }
+    }
+
+    function openNewModal() {
+      document.getElementById('modalTitle').innerText = 'Registrar Nueva Empresa';
+      document.getElementById('editRestId').value = '';
+      document.getElementById('editRestId').disabled = false;
+      document.getElementById('editRestName').value = '';
+      
+      const today = new Date();
+      today.setDate(today.getDate() + 30);
+      document.getElementById('editFechaCorte').value = today.toISOString().split('T')[0];
+      document.getElementById('editEstado').value = 'activo';
+      document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function openEditModal(id) {
+      const c = allContracts.find(item => item.restaurant_id === id);
+      if (!c) return;
+
+      document.getElementById('modalTitle').innerText = `Editar: ${c.restaurant_name}`;
+      document.getElementById('editRestId').value = c.restaurant_id;
+      document.getElementById('editRestId').disabled = true;
+      document.getElementById('editRestName').value = c.restaurant_name;
+      document.getElementById('editFechaCorte').value = c.fecha_corte;
+      document.getElementById('editEstado').value = c.bloqueado ? 'bloqueado' : 'activo';
+      document.getElementById('editModal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').style.display = 'none';
+    }
+
+    async function saveContractFromModal() {
+      const id = document.getElementById('editRestId').value.trim().toLowerCase();
+      const name = document.getElementById('editRestName').value.trim();
+      const fecha = document.getElementById('editFechaCorte').value;
+      const estado = document.getElementById('editEstado').value;
+
+      if (!id || !fecha) {
+        alert('Por favor completa todos los campos.');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/master/update_contract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-master-pin': masterPin },
+          body: JSON.stringify({
+            restaurant_id: id,
+            restaurant_name: name,
+            fecha_corte: fecha,
+            estado: estado
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          closeEditModal();
+          showToast('Contrato guardado correctamente');
+          loadContracts();
+        } else {
+          alert(data.error || 'Error al guardar');
+        }
+      } catch (e) {
+        alert('Error de red al guardar.');
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 4000);
+    }
+  </script>
+</body>
+</html>
