@@ -435,11 +435,12 @@ function getDefaultData(restaurantId = "rest_001", name = "Soft Restaurant 11") 
 
 // Middleware de autenticación para el agente local
 const authMiddleware = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  if (!authHeader || authHeader !== `Bearer ${API_KEY}`) {
-    return res.status(401).json({ error: "Token de autorización inválido" });
+  const authHeader = req.headers['authorization'] || '';
+  const apiKeyHeader = req.headers['x-api-key'] || '';
+  if (authHeader === `Bearer ${API_KEY}` || apiKeyHeader === API_KEY) {
+    return next();
   }
-  next();
+  return res.status(401).json({ error: "Token de autorización inválido" });
 };
 
 const lastFirestoreSync = {};
@@ -473,6 +474,7 @@ app.post('/api/pos/sync', authMiddleware, (req, res) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${API_KEY}`,
           'x-api-key': API_KEY,
           'x-forwarded-pos': 'render'
         },
