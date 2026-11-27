@@ -465,6 +465,22 @@ app.post('/api/pos/sync', authMiddleware, (req, res) => {
 
   saveCache();
 
+  // Puente de sincronización en tiempo real: Si un cliente aún reporta a Render,
+  // replicar inmediatamente los datos a Netcup para que el monitor en vivo nunca se apague
+  if (!req.headers['x-forwarded-pos'] && (req.headers['host'] || '').includes('onrender.com')) {
+    try {
+      fetch('https://pos.dcasesoriaslatam.com/api/pos/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': API_KEY,
+          'x-forwarded-pos': 'render'
+        },
+        body: JSON.stringify(req.body)
+      }).catch(err => console.log('[PUENTE RENDER -> NETCUP] Error:', err.message));
+    } catch (e) {}
+  }
+
   const payload = restaurantsData[restaurantId];
 
   // Sincronizar a Firestore en la nube
