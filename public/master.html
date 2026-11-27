@@ -469,6 +469,7 @@
           <tr>
             <th>Empresa / Código</th>
             <th>Fecha de Corte</th>
+            <th>Mensualidad</th>
             <th>Días Restantes</th>
             <th>Estado</th>
             <th style="text-align: right;">Acciones de Cobro</th>
@@ -498,6 +499,10 @@
       <div class="form-group">
         <label class="form-label">Próxima Fecha de Corte:</label>
         <input type="date" id="editFechaCorte" class="form-control" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Valor Mensualidad (COP):</label>
+        <input type="number" id="editValor" class="form-control" placeholder="120000" />
       </div>
       <div class="form-group">
         <label class="form-label">Estado:</label>
@@ -630,6 +635,7 @@
               <div>${c.fecha_corte_formateada || c.fecha_corte}</div>
               <small style="color: #64748B;">Corte: ${c.fecha_corte}</small>
             </td>
+            <td style="font-weight: 700; color: #38BDF8;">$${(c.valor_mensualidad || 120000).toLocaleString('es-CO')}</td>
             <td>${diasHtml}</td>
             <td>${badgeHtml}</td>
             <td style="text-align: right;">
@@ -673,6 +679,7 @@
       const today = new Date();
       today.setDate(today.getDate() + 30);
       document.getElementById('editFechaCorte').value = today.toISOString().split('T')[0];
+      document.getElementById('editValor').value = '120000';
       document.getElementById('editEstado').value = 'activo';
       document.getElementById('editModal').style.display = 'flex';
     }
@@ -686,6 +693,7 @@
       document.getElementById('editRestId').disabled = true;
       document.getElementById('editRestName').value = c.restaurant_name;
       document.getElementById('editFechaCorte').value = c.fecha_corte;
+      document.getElementById('editValor').value = c.valor_mensualidad || 120000;
       document.getElementById('editEstado').value = c.bloqueado ? 'bloqueado' : 'activo';
       document.getElementById('editModal').style.display = 'flex';
     }
@@ -699,6 +707,7 @@
       const name = document.getElementById('editRestName').value.trim();
       const fecha = document.getElementById('editFechaCorte').value;
       const estado = document.getElementById('editEstado').value;
+      const valor = parseInt(document.getElementById('editValor').value) || 120000;
 
       if (!id || !fecha) {
         alert('Por favor completa todos los campos.');
@@ -713,7 +722,8 @@
             restaurant_id: id,
             restaurant_name: name,
             fecha_corte: fecha,
-            estado: estado
+            estado: estado,
+            valor_mensualidad: valor
           })
         });
         const data = await res.json();

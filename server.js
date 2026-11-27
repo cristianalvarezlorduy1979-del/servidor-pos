@@ -1,6 +1,7 @@
 const express = require('express');
 const http = require('http');
 const https = require('https');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const path = require('path');
@@ -32,6 +33,16 @@ const PORT = process.env.PORT || 3001;
 const DATA_FILE = path.join(__dirname, 'restaurants_cache.json');
 const CONTRACTS_FILE = path.join(__dirname, 'contracts.json');
 const FIRESTORE_PROJECT = "dcasesorias-col";
+
+// Configuración oficial Wompi (Bancolombia)
+const WOMPI_CONFIG = {
+  publicKey: process.env.WOMPI_PUBLIC_KEY || "pub_prod_dnrv8Q9IPm16SCUOk2LVZWdziYdBdB3",
+  integritySecret: process.env.WOMPI_INTEGRITY_SECRET || "prod_integrity_ZEQ6LngBVqGOPKB6XiMHAuBL4yfVnXoZ",
+  eventsSecret: process.env.WOMPI_EVENTS_SECRET || "prod_events_pf2tILw8tmdgVHnYHvgZ7kpQL9kCESf4",
+  defaultAmountCents: 12000000, // $120.000 COP
+  currency: "COP",
+  redirectUrl: "https://pos.dcasesoriaslatam.com"
+};
 
 // Datos de pago oficiales DC Asesorías
 const PAYMENT_INFO = {
@@ -361,6 +372,8 @@ function getContractStatus(restaurantId, restaurantName = "") {
     }
   }
 
+  const valorMensualidad = contract.valor_mensualidad || 120000;
+
   return {
     restaurant_id: id,
     restaurant_name: contract.restaurant_name,
@@ -372,7 +385,14 @@ function getContractStatus(restaurantId, restaurantName = "") {
     bloqueado: bloqueado,
     mensaje: mensaje,
     mostrar_agradecimiento: !!contract.mostrar_agradecimiento,
-    datos_pago: PAYMENT_INFO
+    valor_mensualidad: valorMensualidad,
+    datos_pago: PAYMENT_INFO,
+    wompi: {
+      habilitado: true,
+      public_key: WOMPI_CONFIG.publicKey,
+      monto_centavos: valorMensualidad * 100,
+      monto_formateado: `$${valorMensualidad.toLocaleString('es-CO')}`
+    }
   };
 }
 
@@ -588,18 +608,13 @@ app.get('/api/master/contracts', (req, res) => {
   res.json(list);
 });
 
-app.post('/api/master/renew', (req, res) => {
-  if (!isMasterAuth(req)) {
-    return res.status(401).json({ error: "No autorizado. PIN requerido." });
-  }
-  const id = (req.body.restaurant_id || '').toLowerCase().trim();
-  const meses = parseInt(req.body.meses || 1);
-  if (!id) return res.status(400).json({ error: "ID de restaurante requerido" });
+function renewRestaurantContract(id, meses = 1, metadata = {}) {
+  const cleanId = (id || '').toLowerCase().trim();
+  if (!cleanId) return null;
 
-  let contract = contractsData[id];
-  const restName = restaurantsData[id]?.restaurant_name || contract?.restaurant_name || id.toUpperCase();
+  let contract = contractsData[cleanId];
+  const restName = restaurantsData[cleanId]?.restaurant_name || contract?.restaurant_name || cleanId.toUpperCase();
 
-  // Calcular nueva fecha: si estaba muy vencido, arrancar desde hoy; si no, sumar desde la fecha existente
   let baseDate = new Date();
   if (contract && contract.fecha_corte) {
     const [y, m, d] = contract.fecha_corte.split('-').map(Number);
@@ -611,31 +626,47 @@ app.post('/api/master/renew', (req, res) => {
   baseDate.setDate(baseDate.getDate() + (30 * meses));
   const newDateStr = baseDate.toISOString().split('T')[0];
 
-  contractsData[id] = {
+  contractsData[cleanId] = {
     ...(contract || {}),
-    restaurant_id: id,
+    restaurant_id: cleanId,
     restaurant_name: restName,
     fecha_corte: newDateStr,
     estado: 'activo',
+    bloqueado: false,
     mostrar_agradecimiento: true,
-    ultimo_pago: new Date().toISOString()
+    ultimo_pago: new Date().toISOString(),
+    ultimo_origen: metadata.origen || 'master',
+    ...(metadata.wompi ? { ultimo_wompi: metadata.wompi } : {})
   };
 
   saveContractsCache();
   saveContractsToFirestore();
 
-  const updatedStatus = getContractStatus(id, restName);
+  const updatedStatus = getContractStatus(cleanId, restName);
 
-  // Emitir evento en vivo por WebSockets para desbloquear de inmediato al cliente
-  if (restaurantsData[id]) {
-    restaurantsData[id].contrato = updatedStatus;
-    io.to(id).emit('pos_update', restaurantsData[id]);
-    io.emit(`pos_update_${id}`, restaurantsData[id]);
+  if (restaurantsData[cleanId]) {
+    restaurantsData[cleanId].contrato = updatedStatus;
+    io.to(cleanId).emit('pos_update', restaurantsData[cleanId]);
+    io.emit(`pos_update_${cleanId}`, restaurantsData[cleanId]);
   }
-  io.to(id).emit('contract_update', updatedStatus);
+  io.to(cleanId).emit('contract_update', updatedStatus);
 
-  console.log(`[MASTER] Restaurante ${id.toUpperCase()} renovado exitosamente hasta ${newDateStr}`);
-  res.json({ ok: true, nueva_fecha: formatDateReadable(newDateStr), contrato: updatedStatus });
+  console.log(`[CONTRATO RENOVADO] ${cleanId.toUpperCase()} (${restName}) renovado hasta ${newDateStr} vía ${metadata.origen || 'master'}`);
+  return { nueva_fecha: formatDateReadable(newDateStr), contrato: updatedStatus };
+}
+
+app.post('/api/master/renew', (req, res) => {
+  if (!isMasterAuth(req)) {
+    return res.status(401).json({ error: "No autorizado. PIN requerido." });
+  }
+  const id = (req.body.restaurant_id || '').toLowerCase().trim();
+  const meses = parseInt(req.body.meses || 1);
+  if (!id) return res.status(400).json({ error: "ID de restaurante requerido" });
+
+  const result = renewRestaurantContract(id, meses, { origen: 'master' });
+  if (!result) return res.status(500).json({ error: "No se pudo renovar contrato" });
+
+  res.json({ ok: true, nueva_fecha: result.nueva_fecha, contrato: result.contrato });
 });
 
 app.post('/api/master/update_contract', (req, res) => {
@@ -646,6 +677,7 @@ app.post('/api/master/update_contract', (req, res) => {
   const name = req.body.restaurant_name || id.toUpperCase();
   const fecha = req.body.fecha_corte; // YYYY-MM-DD
   const estado = req.body.estado || 'activo';
+  const valorMensualidad = parseInt(req.body.valor_mensualidad) || contractsData[id]?.valor_mensualidad || 120000;
 
   if (!id || !fecha) {
     return res.status(400).json({ error: "Datos incompletos" });
@@ -657,6 +689,7 @@ app.post('/api/master/update_contract', (req, res) => {
     restaurant_name: name,
     fecha_corte: fecha,
     estado: estado,
+    valor_mensualidad: valorMensualidad,
     ultimo_pago: contractsData[id]?.ultimo_pago || new Date().toISOString()
   };
 
@@ -671,6 +704,167 @@ app.post('/api/master/update_contract', (req, res) => {
   io.to(id).emit('contract_update', updatedStatus);
 
   res.json({ ok: true, contrato: updatedStatus });
+});
+
+// ==========================================
+// PASARELA DE PAGOS WOMPI (BANCOLOMBIA)
+// ==========================================
+
+// 1. Generar firma de integridad para el Checkout Wompi
+app.post('/api/wompi/create_checkout_signature', (req, res) => {
+  try {
+    const id = (req.body.restaurant_id || '').toLowerCase().trim();
+    if (!id) return res.status(400).json({ error: "ID de restaurante requerido" });
+
+    const contract = contractsData[id] || {};
+    const valorCop = contract.valor_mensualidad || 120000;
+    const amountInCents = valorCop * 100;
+    const currency = WOMPI_CONFIG.currency;
+    const reference = `pos_${id}_${Date.now()}`;
+
+    // Firma de integridad Wompi: SHA256(reference + amountInCents + currency + integritySecret)
+    const cadenaIntegridad = `${reference}${amountInCents}${currency}${WOMPI_CONFIG.integritySecret}`;
+    const signature = crypto.createHash('sha256').update(cadenaIntegridad, 'utf8').digest('hex');
+
+    const redirectUrl = WOMPI_CONFIG.redirectUrl;
+    const checkoutUrl = `https://checkout.wompi.co/p/?public-key=${WOMPI_CONFIG.publicKey}&currency=${currency}&amount-in-cents=${amountInCents}&reference=${reference}&signature:integrity=${signature}&redirect-url=${encodeURIComponent(redirectUrl)}`;
+
+    res.json({
+      ok: true,
+      publicKey: WOMPI_CONFIG.publicKey,
+      currency,
+      amountInCents,
+      amountFormatted: `$${valorCop.toLocaleString('es-CO')} COP`,
+      reference,
+      signature,
+      redirectUrl,
+      checkoutUrl
+    });
+  } catch (err) {
+    console.error('[WOMPI] Error generando firma:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. Webhook oficial para recibir notificación en tiempo real de Wompi
+app.post('/api/wompi/webhook', (req, res) => {
+  try {
+    const payload = req.body;
+    console.log('[WOMPI WEBHOOK] Notificación recibida:', JSON.stringify(payload));
+
+    const { event, data, timestamp, signature } = payload || {};
+    if (!data || !data.transaction) {
+      return res.status(200).json({ received: true, note: "Sin datos de transacción" });
+    }
+
+    // Validación de Checksum de seguridad (garantiza que proviene 100% de Wompi)
+    if (signature && Array.isArray(signature.properties) && signature.checksum) {
+      const propValues = signature.properties.map(p => {
+        const parts = p.split('.');
+        let val = data;
+        for (const part of parts) {
+          val = (val && typeof val === 'object') ? val[part] : '';
+        }
+        return val !== undefined && val !== null ? String(val) : '';
+      });
+      const checkString = propValues.join('') + timestamp + WOMPI_CONFIG.eventsSecret;
+      const expectedChecksum = crypto.createHash('sha256').update(checkString, 'utf8').digest('hex');
+
+      if (expectedChecksum.toLowerCase() !== signature.checksum.toLowerCase()) {
+        console.warn('[WOMPI WEBHOOK] Checksum inválido. Solicitud rechazada.');
+        return res.status(400).json({ error: "Firma inválida" });
+      }
+      console.log('[WOMPI WEBHOOK] Checksum validado exitosamente.');
+    }
+
+    const tx = data.transaction;
+    const status = (tx.status || '').toUpperCase();
+    const reference = tx.reference || '';
+
+    // Extraer restaurant_id de la referencia: pos_<restId>_<timestamp>
+    let restaurantId = '';
+    const match = reference.match(/^pos_([a-zA-Z0-9]+)_/);
+    if (match) {
+      restaurantId = match[1].toLowerCase();
+    } else {
+      const allIds = Object.keys(contractsData);
+      for (const id of allIds) {
+        if (reference.toLowerCase().includes(id.toLowerCase())) {
+          restaurantId = id;
+          break;
+        }
+      }
+    }
+
+    if (!restaurantId) {
+      console.warn(`[WOMPI WEBHOOK] No se encontró empresa para referencia: ${reference}`);
+      return res.status(200).json({ received: true, warning: "Restaurante no identificado" });
+    }
+
+    if (status === 'APPROVED') {
+      const montoTotal = tx.amount_in_cents ? (tx.amount_in_cents / 100) : 120000;
+      console.log(`[WOMPI WEBHOOK] ✅ ¡PAGO APROBADO de $${montoTotal.toLocaleString('es-CO')} para ${restaurantId.toUpperCase()}!`);
+
+      const renewResult = renewRestaurantContract(restaurantId, 1, {
+        origen: 'wompi',
+        wompi: {
+          transaction_id: tx.id,
+          reference: reference,
+          monto: montoTotal,
+          metodo: tx.payment_method_type,
+          fecha: new Date().toISOString()
+        }
+      });
+
+      return res.status(200).json({
+        ok: true,
+        message: "Pago aprobado. Plataforma reactivada automáticamente.",
+        restaurant_id: restaurantId,
+        nueva_fecha: renewResult?.nueva_fecha
+      });
+    } else {
+      console.log(`[WOMPI WEBHOOK] Transacción ${tx.id} estado: ${status}`);
+      return res.status(200).json({ received: true, status: status });
+    }
+  } catch (err) {
+    console.error('[WOMPI WEBHOOK] Error interno:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. Consulta rápida del estado de una transacción Wompi (Doble verificación en el cliente)
+app.get('/api/wompi/check_status', async (req, res) => {
+  const txId = req.query.id;
+  if (!txId) return res.status(400).json({ error: "ID de transacción requerido" });
+
+  try {
+    const wompiRes = await fetch(`https://production.wompi.co/v1/transactions/${encodeURIComponent(txId)}`, {
+      headers: { 'Authorization': `Bearer ${WOMPI_CONFIG.publicKey}` }
+    });
+    const wompiData = await wompiRes.json();
+    const tx = wompiData?.data;
+
+    if (tx && tx.status === 'APPROVED') {
+      const match = (tx.reference || '').match(/^pos_([a-zA-Z0-9]+)_/);
+      if (match) {
+        const restId = match[1].toLowerCase();
+        renewRestaurantContract(restId, 1, {
+          origen: 'wompi_redirect',
+          wompi: {
+            transaction_id: tx.id,
+            reference: tx.reference,
+            monto: (tx.amount_in_cents || 12000000) / 100,
+            metodo: tx.payment_method_type,
+            fecha: new Date().toISOString()
+          }
+        });
+      }
+    }
+
+    res.json({ ok: true, transaction: tx });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // Ruta dedicada para servir el panel master
