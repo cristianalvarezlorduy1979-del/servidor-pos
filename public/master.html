@@ -560,9 +560,7 @@
 
     function logoutMaster() {
       sessionStorage.removeItem('dc_master_pin');
-      masterPin = '';
-      document.getElementById('pinInput').value = '';
-      document.getElementById('pinOverlay').style.display = 'flex';
+      window.location.href = 'https://dcasesoriaslatam.com';
     }
 
     async function loadContracts() {
